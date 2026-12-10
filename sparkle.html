@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>for you 🖤</title>
+
+<style>
+
+  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
+
+  canvas#c, canvas#t { position: fixed; left: 0; top: 0; touch-action: manipulation; }
+
+  canvas#t { pointer-events: none; }
+
+  #nogl { position: fixed; inset: 0; display: grid; place-items: center; color: #9fe9f2;
+
+          font: 14px ui-monospace, Menlo, Consolas, monospace; text-align: center; padding: 20px; }
+
+  #ui {
+
+    position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
+
+    display: flex; gap: 8px; z-index: 2; transition: opacity .6s;
+
+    font: 12px/1 ui-monospace, Menlo, Consolas, monospace;
+
+  }
+
+  #ui.idle { opacity: 0; }
+
+  #ui button, #namebox button, #namebox input {
+
+    font: inherit; color: #9fe9f2; background: rgba(120, 220, 235, .07);
+
+    border: 1px solid rgba(120, 220, 235, .28); border-radius: 6px; padding: 8px 11px;
+
+  }
+
+  #ui button { cursor: pointer; }
+
+  #namebox {
+
+    position: fixed; right: 14px; bottom: calc(58px + env(safe-area-inset-bottom));
+
+    display: flex; gap: 6px; z-index: 3;
+
+    font: 13px/1 ui-monospace, Menlo, Consolas, monospace;
+
+  }
+
+  #namebox[hidden] { display: none; }
+
+  #namebox input { width: 150px; outline: none; background: rgba(5, 8, 12, .85); }
+
+  .clean #ui, .clean #namebox { display: none !important; }
+
+</style>
+
+</head>
+
+<body>
+
+<canvas id="c"></canvas>
+
+<canvas id="t"></canvas>
+
+
+<div id="ui">
+
+  <button id="bName" type="button">✎ name</button>
+
+  <button id="bReplay" type="button">↻ replay</button>
+
+</div>
+
+<form id="namebox" hidden>
+
+  <input id="nameIn" maxlength="16" placeholder="their name" autocomplete="off" spellcheck="false">
+
+  <button type="submit">ok</button>
+
+</form>
+
+
+<script>
+
+(() => {
+
+'use strict';
+
+
+/* ============================ EDIT ME ============================ */
+
+const CONFIG = {
+
+  name:   "you",   // who it's for  →  or open the page as  pixel-bouquet.html?to=Name
+
+  theme:  "noir",  // "noir" = black + teal · "plum" = purple · "azure" = blue
+
+  dots:   1,       // size of the sparkle dots
+
+  brightness: 1,   // overall glow
+
+  speed:  1,       // animation speed
+
+  spin:   0.32,    // how fast the bouquet turns
+
+  loop:   false,   // rewind + rebuild forever (handy for recording)
+
+};
+
+/* ================================================================= */
+
+
+const THEMES = {
+
+  noir: {   // black lilies, glowing teal hearts
+
+    petal:[0.065,0.075,0.100], throat:[0.10,0.58,0.68], glow:[0.25,0.95,1.00],
+
+    stamen:[0.60,0.80,0.85], anther:[0.86,0.96,1.00], leaf:[0.030,0.062,0.050],
+
+    paper:[0.058,0.062,0.075], edge:[0.20,0.22,0.26], feather:[0.40,0.56,0.64],
+
+    frond:[0.026,0.028,0.034], ribbon:[0.07,0.30,0.35], ball:[0.84,0.88,0.90],
+
+    card:[0.62,0.63,0.62], rim:[0.10,0.46,0.54], text:[0.80,0.97,1.00],
+
+    bgTop:[0.030,0.036,0.050], bgBot:[0.010,0.012,0.020],
+
+  },
+
+  plum: {   // gothic purple
+
+    petal:[0.090,0.032,0.100], throat:[0.52,0.18,0.60], glow:[0.95,0.45,1.00],
+
+    stamen:[0.82,0.68,0.88], anther:[1.00,0.90,1.00], leaf:[0.040,0.048,0.045],
+
+    paper:[0.050,0.042,0.060], edge:[0.16,0.13,0.18], feather:[0.60,0.48,0.72],
+
+    frond:[0.030,0.024,0.034], ribbon:[0.26,0.09,0.32], ball:[0.88,0.84,0.90],
+
+    card:[0.88,0.85,0.88], rim:[0.42,0.20,0.52], text:[1.00,0.88,1.00],
+
+    bgTop:[0.045,0.030,0.050], bgBot:[0.015,0.010,0.020],
+
+  },
+
+  azure: {  // dyed blue
+
+    petal:[0.090,0.160,0.520], throat:[0.82,0.90,1.00], glow:[0.55,0.75,1.00],
+
+    stamen:[0.88,0.94,1.00], anther:[1.00,1.00,1.00], leaf:[0.035,0.065,0.065],
+
+    paper:[0.028,0.030,0.038], edge:[0.10,0.11,0.14], feather:[0.55,0.68,0.95],
+
+    frond:[0.030,0.030,0.040], ribbon:[0.09,0.15,0.38], ball:[0.75,0.85,1.00],
+
+    card:[0.88,0.90,0.95], rim:[0.22,0.38,0.82], text:[0.85,0.92,1.00],
+
+    bgTop:[0.025,0.030,0.055], bgBot:[0.008,0.010,0.022],
+
+  },
+
+};
+
+
+/* ---------- options from the link (?to=Name&theme=plum&loop&clean) ---------- */
+
+const qs = new URLSearchParams(location.search);
+
+if (qs.get('to')) CONFIG.name = qs.get('to').slice(0, 16);
+
+if (THEMES[qs.get('theme')]) CONFIG.theme = qs.get('theme');
+
+if (qs.has('loop')) CONFIG.loop = qs.get('loop') !== '0';
+
+if (qs.has('clean')) document.body.classList.add('clean');
+
+const FREEZE_T = qs.has('at') ? +qs.get('at') : null;     // freeze the timeline (for thumbnails)
+
+const FREEZE_A = qs.has('angle') ? +qs.get('angle') : null;
+
+const PAL = THEMES[CONFIG.theme];
+
+
+/* ================================ math ================================ */
+
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+
+const mix = (a, b, t) => a + (b - a) * t;
+
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+const scl = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+const len = a => Math.hypot(a[0], a[1], a[2]);
+
+const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+const bez = (p0, p1, p2, t) => { const u = 1 - t;
+
+  return [u*u*p0[0] + 2*u*t*p1[0] + t*t*p2[0], u*u*p0[1] + 2*u*t*p1[1] + t*t*p2[1], u*u*p0[2] + 2*u*t*p1[2] + t*t*p2[2]]; };
+
+const mulc = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+function basis(ax) {               // [axis, perpendicular, perpendicular]
+
+  const a = norm(ax);
+
+  const ref = Math.abs(a[1]) < 0.92 ? [0, 1, 0] : [1, 0, 0];
+
+  const u = norm(cross(ref, a));
+
+  return [a, u, cross(a, u)];
+
+}
+
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+let rnd = mulberry32(1);
+
+
+/* value noise, for crinkled paper + fluffy textures */
+
+const PERM = new Uint8Array(512);
+
+function seedNoise() {
+
+  const p = [...Array(256).keys()];
+
+  for (let i = 255; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+
+}
+
+const h3 = (x, y, z) => PERM[PERM[PERM[x & 255] + (y & 255)] + (z & 255)] / 255;
+
+function vnoise(x, y, z) {
+
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+
+  return mix(mix(mix(h3(xi, yi, zi), h3(xi + 1, yi, zi), u), mix(h3(xi, yi + 1, zi), h3(xi + 1, yi + 1, zi), u), v),
+
+             mix(mix(h3(xi, yi, zi + 1), h3(xi + 1, yi, zi + 1), u), mix(h3(xi, yi + 1, zi + 1), h3(xi + 1, yi + 1, zi + 1), u), v), w);
+
+}
+
+function crinkle(x, y, z) {        // ridged noise: sharp creases like crumpled paper
+
+  let s = 0, amp = 0.55, f = 1;
+
+  for (let o = 0; o < 3; o++) { s += amp * (1 - Math.abs(vnoise(x * f, y * f, z * f) * 2 - 1)); f *= 2.13; amp *= 0.5; }
+
+  return s;
+
+}
+
+
+/* ============================ point cloud ============================
+
+   The bouquet is ~200k tiny 3D points. Each frame the GPU spins them,
+
+   lights them and draws each one as a glowing dot.                          */
+
+let SP = 0.009;                    // spacing between points (set from screen size)
+
+let N = 0, CAP = 0;
+
+let PX, PY, PZ, SX, SY, SZ, NX, NY, NZ, CR, CG, CB, EM, DL, DU, RN, MT;
+
+function grow() {
+
+  const nc = CAP ? CAP * 2 : 262144;
+
+  const f = old => { const a = new Float32Array(nc); if (old) a.set(old.subarray(0, N)); return a; };
+
+  PX = f(PX); PY = f(PY); PZ = f(PZ); SX = f(SX); SY = f(SY); SZ = f(SZ);
+
+  NX = f(NX); NY = f(NY); NZ = f(NZ); CR = f(CR); CG = f(CG); CB = f(CB);
+
+  EM = f(EM); DL = f(DL); DU = f(DU); RN = f(RN);
+
+  const m = new Uint8Array(nc); if (MT) m.set(MT.subarray(0, N)); MT = m;
+
+  CAP = nc;
+
+}
+
+// p = final position, n = normal, c = colour, em = glow, mt = material,
+
+// dl/du = when it flies in and for how long, s = where it flies in from
+
+function put(p, n, c, em, mt, dl, du, s) {
+
+  if (N >= CAP) grow();
+
+  const i = N++;
+
+  PX[i] = p[0]; PY[i] = p[1]; PZ[i] = p[2];
+
+  NX[i] = n[0]; NY[i] = n[1]; NZ[i] = n[2];
+
+  CR[i] = c[0]; CG[i] = c[1]; CB[i] = c[2];
+
+  EM[i] = em; MT[i] = mt; DL[i] = dl; DU[i] = du; RN[i] = rnd();
+
+  SX[i] = s[0]; SY[i] = s[1]; SZ[i] = s[2];
+
+}
+
+const fly = (p, spread, lift) => [p[0] + (rnd() - 0.5) * spread, p[1] + lift * (0.5 + rnd()), p[2] + (rnd() - 0.5) * spread];
+
+
+/* samplers: turn shapes into evenly spaced points */
+
+function surface(f, emit) {        // f(u, v) -> [x,y,z], u,v in 0..1
+
+  let lv = 0;
+
+  for (let k = 0; k <= 4; k++) {
+
+    let L = 0, p = f(k / 4, 0);
+
+    for (let j = 1; j <= 16; j++) { const q = f(k / 4, j / 16); L += dist(p, q); p = q; }
+
+    lv = Math.max(lv, L);
+
+  }
+
+  const nv = Math.max(2, Math.ceil(lv / SP) + 1);
+
+  for (let j = 0; j < nv; j++) {
+
+    const v = j / (nv - 1);
+
+    let lu = 0, p = f(0, v);
+
+    for (let k = 1; k <= 12; k++) { const q = f(k / 12, v); lu += dist(p, q); p = q; }
+
+    const nu = Math.max(2, Math.ceil(lu / SP) + 1);
+
+    for (let i = 0; i < nu; i++) {
+
+      const u = clamp((i + (rnd() - 0.5) * 0.9) / (nu - 1), 0, 1), vj = clamp(v + (rnd() - 0.5) * 0.9 / (nv - 1), 0, 1);
+
+      const p0 = f(u, vj);
+
+      const du = u < 0.995 ? 0.004 : -0.004, dv = v < 0.995 ? 0.004 : -0.004;
+
+      const tu = scl(sub(f(u + du, vj), p0), Math.sign(du));
+
+      const tv = scl(sub(f(u, vj + dv), p0), Math.sign(dv));
+
+      let n = cross(tu, tv);
+
+      n = len(n) > 1e-12 ? norm(n) : [0, 1, 0];
+
+      emit(u, vj, p0, n);
+
+    }
+
+  }
+
+}
+
+function curveLen(fn) { let L = 0, p = fn(0); for (let i = 1; i <= 24; i++) { const q = fn(i / 24); L += dist(p, q); p = q; } return L; }
+
+function tangent(fn, s) { return norm(sub(fn(Math.min(1, s + 0.01)), fn(Math.max(0, s - 0.01)))); }
+
+function line(fn, emit) {          // 1-pixel-thin curve
+
+  const n = Math.max(2, Math.ceil(curveLen(fn) / (SP * 0.8)) + 1);
+
+  for (let i = 0; i < n; i++) { const s = clamp((i + (rnd() - 0.5) * 0.9) / (n - 1), 0, 1); emit(s, fn(s), tangent(fn, s)); }
+
+}
+
+function tube(fn, rad, emit) {     // thin cylinder (stems)
+
+  const n = Math.max(2, Math.ceil(curveLen(fn) / SP) + 1);
+
+  for (let i = 0; i < n; i++) {
+
+    const s = i / (n - 1), c = fn(s), [, u, w] = basis(tangent(fn, s));
+
+    const r = typeof rad === 'function' ? rad(s) : rad;
+
+    const m = Math.max(1, Math.round(2 * Math.PI * r / SP));
+
+    for (let q = 0; q < m; q++) {
+
+      const a = 2 * Math.PI * q / m, d = add(scl(u, Math.cos(a)), scl(w, Math.sin(a)));
+
+      emit(s, add(c, scl(d, r)), d);
+
+    }
+
+  }
+
+}
+
+function sphere(r, emit) {         // fibonacci sphere directions
+
+  const n = Math.max(8, Math.ceil(4 * Math.PI * r * r / (SP * SP) * 1.4)), ga = Math.PI * (3 - Math.sqrt(5));
+
+  for (let i = 0; i < n; i++) {
+
+    const y = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - y * y), th = ga * i;
+
+    emit([Math.cos(th) * rr, y, Math.sin(th) * rr]);
+
+  }
+
+}
+
+// leaf / ribbon strip along a curve
+
+function blade(P0, P1, P2, up, widthFn, fold, emit) {
+
+  const fn = s => bez(P0, P1, P2, s);
+
+  surface((u, v) => {
+
+    const t = u * 2 - 1, c = fn(v), T = tangent(fn, v);
+
+    const side = norm(cross(T, up)), nup = cross(side, T), w = widthFn(v);
+
+    return add(add(c, scl(side, t * w)), scl(nup, fold * Math.abs(t) * w));
+
+  }, emit);
+
+}
+
+
+/* ============================== timeline ============================== */
+
+const TL = { stem: 0.15, lily: 0.7, leaf: 2.5, wrap: 3.0, extra: 3.6, ribbon: 4.2, card: 4.4, glow: 4.9, text: 5.9 };
+
+const MAT = { petal: 0, paper: 1, leaf: 2, feather: 3, frond: 4, stamen: 5, ribbon: 6, card: 7, ball: 8 };
+
+//                 petal paper leaf feath frond stam  ribb  card  ball
+
+const MK = new Float32Array([0.60, 0.50, 0.25, 0.05, 0.35, 0.20, 0.70, 0.10, 0.15]);  // shine
+
+const MS = new Float32Array([16,   7,    14,   6,    16,   12,   26,   8,    8   ]);  // sharpness
+
+const MR = new Float32Array([0.55, 0.30, 0.45, 0.25, 0.90, 0.20, 0.35, 0.05, 0.20]);  // rim light
+
+
+/* ============================== the bouquet ============================== */
+
+const TIP = -1.05;
+
+const radY = (y, top) => 0.035 + 0.36 * (y - TIP) + 0.12 * Math.pow(smooth(-0.1, top, y), 1.6);
+
+const HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
+
+
+function buildScene() {
+
+  N = 0; rnd = mulberry32(20261209); seedNoise();
+
+  const B = [0, -0.55, 0];                                   // where the stems meet
+
+
+  /* ---- lilies: a ring of five + one on top ---- */
+
+  const lilies = [];
+
+  for (let i = 0; i < 5; i++) {
+
+    const th = i * 2 * Math.PI / 5 + 0.35, dx = Math.sin(th), dz = Math.cos(th);
+
+    lilies.push({ C: [dx * 0.42, 0.62 + (i % 2) * 0.07, dz * 0.42], axis: norm([dx * 0.9, 1, dz * 0.9]),
+
+                  L: 0.58 + rnd() * 0.05, W: 0.14, rot: rnd() * 6.283 });
+
+  }
+
+  lilies.push({ C: [0, 0.95, 0.03], axis: norm([0.05, 1, 0.25]), L: 0.60, W: 0.145, rot: 0.3 });
+
+
+  lilies.forEach((ly, li) => {
+
+    const t0 = TL.lily + li * 0.32;
+
+    // stem grows up first
+
+    const sEnd = sub(ly.C, scl(ly.axis, 0.02)), sCtl = sub(ly.C, scl(ly.axis, 0.42));
+
+    tube(s => bez(B, sCtl, sEnd, s), 0.013, (s, p, n) => p[1] < 0.22 &&   // stems hide inside the paper
+
+      put(p, n, PAL.leaf, 0, MAT.leaf, TL.stem + s * 0.75 + li * 0.05, 0.25, fly(p, 0.05, 0.04)));
+
+    lily(ly, li, t0);
+
+  });
+
+
+  /* ---- two closed buds ---- */
+
+  [0, 1, 2, 3, 4].map(k => 0.35 + Math.PI / 5 + k * 2 * Math.PI / 5).forEach((th, bi) => {
+
+    const dx = Math.sin(th), dz = Math.cos(th);
+
+    const base = [dx * 0.28, 0.62 + (bi % 2) * 0.08, dz * 0.28], axis = norm([dx * 1.1, 1, dz * 1.1]);
+
+    const [a, u0, w0] = basis(axis), d0 = TL.lily + 0.6 + bi * 0.32;
+
+    tube(s => bez(B, add(B, [dx * 0.1, 0.8, dz * 0.1]), base, s), 0.011, (s, p, n) => p[1] < 0.22 &&
+
+      put(p, n, PAL.leaf, 0, MAT.leaf, TL.stem + 0.4 + s * 0.7, 0.25, fly(p, 0.05, 0.04)));
+
+    surface((u, v) => {
+
+      const ph = u * 2 * Math.PI;
+
+      const R = 0.042 * Math.pow(Math.sin(Math.PI * Math.pow(v, 1.6)), 0.65) * (1 - 0.12 * Math.abs(Math.sin(1.5 * ph)));
+
+      const bend = 0.05 * v * v;
+
+      return add(add(base, add(scl(a, v * 0.34), scl(u0, bend))), add(scl(u0, Math.cos(ph) * R), scl(w0, Math.sin(ph) * R)));
+
+    }, (u, v, p, n) => {
+
+      const g = Math.exp(-v * 4);
+
+      put(p, n, lerp3(PAL.petal, PAL.throat, g * 0.8), 0.5 * g, MAT.petal,
+
+          d0 + v * 0.3 + rnd() * 0.1, 0.5, fly(p, 0.4, 0.7));
+
+    });
+
+  });
+
+
+  /* ---- dark lily leaves poking out ---- */
+
+  for (let i = 0; i < 7; i++) {
+
+    const th = i * 2 * Math.PI / 7 + 0.1 + rnd() * 0.3, dx = Math.sin(th), dz = Math.cos(th);
+
+    const P0 = [dx * 0.2, 0.25, dz * 0.2], P2 = [dx * (0.80 + rnd() * 0.1), 0.62 + rnd() * 0.12, dz * (0.80 + rnd() * 0.1)];
+
+    const P1 = add(lerp3(P0, P2, 0.5), [0, 0.16, 0]);
+
+    blade(P0, P1, P2, [0, 1, 0], s => 0.055 * Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * s)), 0.9), 0.35,
+
+      (u, v, p, n) => put(p, n, mulc(PAL.leaf, 0.9 + 0.3 * v), 0, MAT.leaf, TL.leaf + i * 0.08 + v * 0.25, 0.45, fly(p, 0.4, 0.5)));
+
+  }
+
+
+  /* ---- foliage + berries filling the centre ---- */
+
+  for (let i = 0; i < 7; i++) {
+
+    const th = i * 2 * Math.PI / 7 + 0.6 + rnd() * 0.3, dx = Math.sin(th), dz = Math.cos(th);
+
+    const r0 = 0.12 + rnd() * 0.06, r1 = 0.50 + rnd() * 0.15, y1 = 0.80 + rnd() * 0.15;
+
+    const P0 = [dx * r0, 0.3, dz * r0], P2 = [dx * r1, y1, dz * r1], P1 = add(lerp3(P0, P2, 0.5), [dx * 0.05, 0.05, dz * 0.05]);
+
+    blade(P0, P1, P2, [dz, 0, -dx], s => 0.05 * Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * s)), 0.9), 0.3,
+
+      (u, v, p, n) => put(p, n, mulc(PAL.leaf, 0.8 + 0.5 * v), 0, MAT.leaf, TL.leaf - 0.4 + i * 0.06 + v * 0.25, 0.45, fly(p, 0.4, 0.5)));
+
+  }
+
+  for (let i = 0; i < 5; i++) {
+
+    const th = 0.35 + Math.PI / 5 + i * 2 * Math.PI / 5 + 0.28, dx = Math.sin(th), dz = Math.cos(th);
+
+    const cc = [dx * 0.5, 0.56 + rnd() * 0.06, dz * 0.5];
+
+    for (let b = 0; b < 6; b++) {
+
+      const bc = add(cc, [(rnd() - 0.5) * 0.09, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.09]);
+
+      sphere(0.024, d => { const p = add(bc, scl(d, 0.024));
+
+        put(p, d, mulc(PAL.throat, 0.22), 0.12, MAT.ribbon, TL.leaf + i * 0.1 + b * 0.03, 0.4, fly(p, 0.3, 0.4)); });
+
+    }
+
+  }
+
+
+  /* ---- crinkled black wrapping paper: inner + outer layer of sheets ---- */
+
+  const sheets = [];
+
+  for (let i = 0; i < 5; i++) sheets.push({ c: i * 1.2566 + 0.15, span: 2.05, top: 0.50 + rnd() * 0.08, peak: 0.34, layer: 0, v0: 0.45 });
+
+  for (let i = 0; i < 5; i++) sheets.push({ c: i * 1.2566 + 0.78, span: 1.85, top: 0.30 + rnd() * 0.06, peak: 0.26, layer: 1, v0: 0 });
+
+  sheets.forEach((sh, si) => {
+
+    const d0 = TL.wrap + (si % 5) * 0.08 + sh.layer * 0.14;
+
+    surface((u, v) => {
+
+      const vv = sh.v0 + v * (1 - sh.v0), uc = u - 0.5, th = sh.c + uc * sh.span;
+
+      const ytop = sh.top + sh.peak * Math.pow(1 - Math.abs(2 * uc), 1.3) - sh.peak * 0.3 + 0.02 * Math.sin(u * 11 + sh.c * 3);
+
+      let y = TIP + (ytop - TIP) * vv;
+
+      let r = radY(y, sh.top) * (1 + 0.07 * Math.sin(u * Math.PI));
+
+      if (sh.layer === 1) r = r * 1.05 + 0.012;
+
+      const curl = smooth(0.75, 1, vv); r += 0.09 * curl * curl;
+
+      const sx = Math.sin(th), cz = Math.cos(th);
+
+      r += 0.034 * (crinkle(sx * r * 5 + sh.c * 5, y * 5, cz * r * 5) - 0.45) * Math.sqrt(vv);
+
+      return [sx * r, y, cz * r];
+
+    }, (u, v, p, n) => {
+
+      const vv = sh.v0 + v * (1 - sh.v0);
+
+      const edge = vv > 0.982;
+
+      const col = edge ? PAL.edge : mulc(PAL.paper, 0.85 + 0.3 * rnd());
+
+      const em = edge ? 0.2 : 0.07 * Math.pow(smooth(-0.1, 0.8, p[1]), 2);
+
+      const k = 1 + 0.8 * vv;
+
+      put(p, n, col, em, MAT.paper, d0 + rnd() * 0.03, 0.9, [p[0] * k, p[1] - 0.3 * vv, p[2] * k]);
+
+    });
+
+  });
+
+
+  /* ---- black spiky fronds rising behind the flowers ---- */
+
+  for (let i = 0; i < 6; i++) {
+
+    const th = i * 1.0472 + 0.5 + rnd() * 0.3, dx = Math.sin(th), dz = Math.cos(th);
+
+    const top = 1.30 + rnd() * 0.2, out = 0.50 + rnd() * 0.15;
+
+    const P0 = [dx * 0.26, 0.78, dz * 0.26], P1 = [dx * 0.30, 1.1, dz * 0.30], P2 = [dx * out, top, dz * out];
+
+    const spine = s => bez(P0, P1, P2, s), d0 = TL.extra + i * 0.07;
+
+    line(spine, (s, p, T) => put(p, basis(T)[1], PAL.frond, 0, MAT.frond, d0 + s * 0.45, 0.4, fly(p, 0.3, 0.4)));
+
+    const nb = Math.ceil(curveLen(spine) / 0.028);
+
+    for (let b = 0; b < nb; b++) {
+
+      const s = 0.28 + 0.72 * b / nb, c = spine(s), T = tangent(spine, s), [, u, w] = basis(T);
+
+      const bl = 0.025 + 0.12 * Math.pow(1 - s, 0.7);
+
+      for (let q = 0; q < 4; q++) {
+
+        const a = b * 0.9 + q * Math.PI / 2, d = add(scl(u, Math.cos(a)), scl(w, Math.sin(a)));
+
+        const dir = norm(add(d, scl(T, 0.8))), n = Math.max(2, Math.ceil(bl / (SP * 0.8)));
+
+        for (let j = 1; j <= n; j++) {
+
+          const p = add(c, scl(dir, bl * j / n));
+
+          put(p, d, PAL.frond, 0, MAT.frond, d0 + s * 0.45 + 0.05, 0.4, fly(p, 0.3, 0.4));
+
+        }
+
+      }
+
+    }
+
+  }
+
+
+  /* ---- wispy teal feathers ---- */
+
+  [[-0.9, 0.62, 0.95, 1.05], [1.0, 0.58, 1.0, 0.85], [2.6, 0.62, 0.92, 1.0], [4.1, 0.55, 0.98, 0.8]].forEach(([th, y0, out, up], fi) => {
+
+    const dx = Math.sin(th), dz = Math.cos(th);
+
+    const P0 = [dx * 0.3, y0, dz * 0.3], P1 = [dx * 0.55, y0 + up * 0.9, dz * 0.55], P2 = [dx * out, y0 + up * 0.62, dz * out];
+
+    const spine = s => bez(P0, P1, P2, s), d0 = TL.extra + 0.25 + fi * 0.12;
+
+    line(spine, (s, p, T) => put(p, basis(T)[1], mulc(PAL.feather, 0.7), 0.1, MAT.feather, d0 + s * 0.5, 0.5, fly(p, 0.4, 0.5)));
+
+    const nb = Math.ceil(curveLen(spine) / 0.015);
+
+    for (let b = 0; b < nb; b++) {
+
+      const s = 0.05 + 0.95 * b / nb, c = spine(s), T = tangent(spine, s), [, u, w] = basis(T);
+
+      const ph = rnd() * 6.283, d = add(scl(u, Math.cos(ph)), scl(w, Math.sin(ph)));
+
+      const dir = norm(add(d, scl(T, 0.3 + 0.5 * rnd()))), wave = norm(cross(dir, T));
+
+      const bl = (0.05 + 0.15 * rnd()) * (1 - 0.5 * s), n = Math.max(2, Math.ceil(bl / (SP * 0.85)));
+
+      for (let j = 1; j <= n; j++) {
+
+        if (rnd() < 0.45) continue;                             // gaps = wispy
+
+        const a = j / n;
+
+        const p = add(add(add(c, scl(dir, bl * a)), scl(wave, 0.022 * Math.sin(a * 7 + ph))), [0, -0.06 * a * a, 0]);
+
+        put(p, d, mulc(PAL.feather, 0.7 + 0.45 * a), 0.04 + 0.10 * a, MAT.feather, d0 + s * 0.5 + rnd() * 0.1, 0.5, fly(p, 0.4, 0.5));
+
+      }
+
+    }
+
+  });
+
+
+  /* ---- craspedia (the little silver ball) ---- */
+
+  {
+
+    const th = 1.75, dx = Math.sin(th), dz = Math.cos(th);
+
+    const P0 = [dx * 0.25, 0.35, dz * 0.25], P1 = [dx * 0.6, 0.95, dz * 0.6], P2 = [dx * 0.92, 1.12, dz * 0.92];
+
+    const d0 = TL.extra + 0.5;
+
+    tube(s => bez(P0, P1, P2, s), 0.007, (s, p, n) =>
+
+      put(p, n, [0.10, 0.14, 0.11], 0, MAT.leaf, d0 + s * 0.4, 0.35, fly(p, 0.2, 0.3)));
+
+    sphere(0.068, d => {
+
+      const bump = vnoise(d[0] * 9 + 50, d[1] * 9, d[2] * 9);
+
+      const p = add(P2, scl(d, 0.068 * (1 + 0.2 * (bump - 0.5))));
+
+      put(p, d, mulc(PAL.ball, 0.55 + 0.6 * bump), 0.05, MAT.ball, d0 + 0.4 + rnd() * 0.2, 0.45, fly(p, 0.3, 0.4));
+
+    });
+
+  }
+
+
+  /* ---- little card with a pixel heart ---- */
+
+  {
+
+    const th = -1.15, dx = Math.sin(th), dz = Math.cos(th);
+
+    const Cc = [dx * 0.98, 0.72, dz * 0.98], nC = norm([dx, 0.32, dz]);
+
+    let Rv = norm(cross([0, 1, 0], nC)), Uv = cross(nC, Rv);
+
+    const a = -0.18; [Rv, Uv] = [add(scl(Rv, Math.cos(a)), scl(Uv, Math.sin(a))), add(scl(Rv, -Math.sin(a)), scl(Uv, Math.cos(a)))];
+
+    const d0 = TL.card;
+
+    line(s => lerp3([dx * 0.45, 0.2, dz * 0.45], sub(Cc, scl(Uv, 0.07)), s), (s, p, T) =>
+
+      put(p, nC, [0.16, 0.15, 0.13], 0, MAT.card, d0 + s * 0.2, 0.3, fly(p, 0.2, 0.3)));
+
+    surface((u, v) => add(add(Cc, scl(Rv, (u - 0.5) * 0.22)), add(scl(Uv, (v - 0.5) * 0.15), scl(nC, 0.012 * Math.sin(u * 3)))),
+
+      (u, v, p, n) => {
+
+        const col = Math.floor((u - 0.32) / 0.36 * 7), row = Math.floor((0.74 - v) / 0.48 * 6);
+
+        const isHeart = col >= 0 && col < 7 && row >= 0 && row < 6 && HEART[row][col] === 'X';
+
+        put(p, n, isHeart ? mulc(PAL.glow, 0.7) : PAL.card, isHeart ? 0.6 : 0, MAT.card, d0 + 0.15 + rnd() * 0.25, 0.4, fly(p, 0.3, 0.4));
+
+      });
+
+  }
+
+
+  /* ---- satin ribbon + bow ---- */
+
+  {
+
+    const d0 = TL.ribbon, rr = y => radY(y, 0.24) * 1.08 + 0.028;
+
+    surface((u, v) => { const ph = u * 2 * Math.PI, y = -0.70 + v * 0.08, r = rr(y); return [r * Math.sin(ph), y, r * Math.cos(ph)]; },
+
+      (u, v, p, n) => put(p, n, PAL.ribbon, 0.05, MAT.ribbon, d0 + rnd() * 0.25, 0.4, fly(p, 0.3, 0.3)));
+
+    const K = [0, -0.66, rr(-0.66) + 0.03];
+
+    sphere(0.03, d => { const p = add(K, scl(d, 0.03)); put(p, d, PAL.ribbon, 0.05, MAT.ribbon, d0 + 0.3, 0.3, fly(p, 0.2, 0.2)); });
+
+    [-1, 1].forEach(sg => {
+
+      blade(K, add(K, [sg * 0.10, 0.10, 0.03]), add(K, [sg * 0.20, 0.04, 0.0]), [0, 0, 1],
+
+        s => 0.07 * Math.sqrt(Math.sin(Math.PI * (0.12 + 0.86 * s))), 0.1,
+
+        (u, v, p, n) => put(p, n, PAL.ribbon, 0.05, MAT.ribbon, d0 + 0.3 + v * 0.2, 0.35, fly(p, 0.2, 0.2)));
+
+      blade(K, add(K, [sg * 0.05, -0.2, 0.06]), add(K, [sg * 0.13, -0.42, 0.03]), [0, 0, 1],
+
+        s => 0.04 * (1 - 0.3 * s), 0.05,
+
+        (u, v, p, n) => put(p, n, PAL.ribbon, 0.05, MAT.ribbon, d0 + 0.45 + v * 0.3, 0.35, fly(p, 0.2, 0.2)));
+
+    });
+
+  }
+
+}
+
+
+/* one lily: 6 curling petals + stamens */
+
+function lily(ly, li, t0) {
+
+  const { C, axis, L, W, rot } = ly;
+
+  const [a, u0, w0] = basis(axis);
+
+  for (let k = 0; k < 6; k++) {
+
+    const inner = (k & 1) === 1;
+
+    const th = rot + k * Math.PI / 3;
+
+    const r = add(scl(u0, Math.cos(th)), scl(w0, Math.sin(th))), c = cross(a, r);
+
+    const Lk = L * (inner ? 1.0 : 0.95), Wk = W * (inner ? 1.12 : 0.86);
+
+    const b0 = inner ? 0.38 : 0.45, b1 = inner ? 1.72 : 1.85;    // petal curls from upright to bent back
+
+    const NS = 40, cp = [], cn = [];
+
+    let p = [0, 0, 0];
+
+    for (let j = 0; j <= NS; j++) {
+
+      const beta = b0 + (b1 - b0) * Math.pow(j / NS, 1.4);
+
+      cp.push(p); cn.push(add(scl(a, -Math.sin(beta)), scl(r, Math.cos(beta))));
+
+      p = add(p, scl(add(scl(a, Math.cos(beta)), scl(r, Math.sin(beta))), Lk / NS));
+
+    }
+
+    const fPetal = (uu, vv) => {
+
+      const s = clamp(vv, 0, 1), t = uu * 2 - 1;
+
+      const x = s * NS, j = Math.min(NS - 1, x | 0), fr = x - j;
+
+      const q = lerp3(cp[j], cp[j + 1], fr), Nn = lerp3(cn[j], cn[j + 1], fr);
+
+      const w = Wk * Math.pow(Math.sin(Math.PI * (0.12 + 0.88 * s)), 0.8);
+
+      const cup = (inner ? 0.55 : 0.42) * (1 - 0.7 * s);
+
+      const groove = (inner ? 0.03 : 0.018) * Lk * Math.exp(-(t * t) / 0.02) * (1 - s);
+
+      const ruff = 0.02 * Lk * Math.sin(s * 12 + k * 1.7) * t * t * s;
+
+      const off = cup * t * t * w - groove - ruff;
+
+      return [C[0] + r[0] * 0.012 + q[0] + c[0] * t * w - Nn[0] * off,
+
+              C[1] + r[1] * 0.012 + q[1] + c[1] * t * w - Nn[1] * off,
+
+              C[2] + r[2] * 0.012 + q[2] + c[2] * t * w - Nn[2] * off];
+
+    };
+
+    surface(fPetal, (uu, vv, pp, n) => {
+
+      const s = vv, t = uu * 2 - 1, at = Math.abs(t);
+
+      // teal glows from the heart of the flower and along the midrib
+
+      const g = Math.min(1, Math.exp(-s * 3.9) * (1 - 0.3 * at) + 0.42 * Math.exp(-s * 2.2) * Math.exp(-(t * t) / 0.03));
+
+      let col = lerp3(PAL.petal, PAL.throat, Math.pow(g, 0.85));
+
+      if (s > 0.1 && s < 0.42 && vnoise(s * 38 + k * 7 + li * 13, t * 9, li * 3.7) > 0.78) col = mulc(col, 0.25); // freckles
+
+      const e = Math.pow(at, 5) * 0.05; col = add(col, [e * 0.8, e * 0.9, e]);
+
+      put(pp, n, col, Math.pow(g, 1.6), MAT.petal, t0 + k * 0.06 + s * 0.18 + rnd() * 0.12, 0.55, fly(pp, 0.45, 0.65));
+
+    });
+
+    // outline: extra dots along both petal edges, like the reference's bright rims
+
+    const ne = Math.ceil(Lk / (SP * 0.4));
+
+    for (const ue of [0.01, 0.99]) for (let j = 0; j <= ne; j++) {
+
+      const s = clamp((j + (rnd() - 0.5)) / ne, 0, 1), pp = fPetal(ue, s);
+
+      const n = norm(cross(sub(fPetal(ue + (ue < 0.5 ? 0.02 : -0.02), s), pp), sub(fPetal(ue, Math.min(1, s + 0.02)), pp)));
+
+      const g = Math.exp(-s * 3.9) * 0.7;
+
+      put(pp, n, add(lerp3(PAL.petal, PAL.throat, g), [0.10, 0.12, 0.15]), g * 0.8, MAT.petal,
+
+          t0 + k * 0.06 + s * 0.18 + rnd() * 0.12, 0.55, fly(pp, 0.45, 0.65));
+
+    }
+
+  }
+
+  // stamens + pistil
+
+  const ts = t0 + 0.45;
+
+  for (let m = 0; m < 6; m++) {
+
+    const th = rot + m * Math.PI / 3 + Math.PI / 6, r = add(scl(u0, Math.cos(th)), scl(w0, Math.sin(th)));
+
+    const P0 = add(C, scl(a, 0.02)), P1 = add(C, add(scl(a, 0.30 * L), scl(r, 0.05 * L))), P2 = add(C, add(scl(a, 0.50 * L), scl(r, 0.30 * L)));
+
+    line(s => bez(P0, P1, P2, s), (s, p) => put(p, r, PAL.stamen, 0.35, MAT.stamen, ts + s * 0.15, 0.4, fly(p, 0.3, 0.5)));
+
+    sphere(0.018, d => { const p = add(P2, [d[0] * 0.018, d[1] * 0.012, d[2] * 0.018]);
+
+      put(p, d, PAL.anther, 0.55, MAT.stamen, ts + 0.15, 0.4, fly(p, 0.3, 0.5)); });
+
+  }
+
+  const pr = add(scl(u0, 0.7), scl(w0, 0.3));
+
+  const Q0 = add(C, scl(a, 0.02)), Q1 = add(C, add(scl(a, 0.35 * L), scl(pr, 0.03))), Q2 = add(C, add(scl(a, 0.62 * L), scl(pr, 0.12 * L)));
+
+  line(s => bez(Q0, Q1, Q2, s), (s, p) => put(p, pr, PAL.stamen, 0.35, MAT.stamen, ts + s * 0.15, 0.4, fly(p, 0.3, 0.5)));
+
+  sphere(0.022, d => { const p = add(Q2, scl(d, 0.022)); put(p, d, PAL.glow, 0.9, MAT.stamen, ts + 0.2, 0.4, fly(p, 0.3, 0.5)); });
+
+}
+
+
+/* ============================ pixel font ============================ */
+
+const FONT = { // 5x7, one byte per column, bit 0 = top row
+
+  ' ':[0,0,0,0,0], '!':[0,0,95,0,0], '.':[0,96,96,0,0], ',':[0,80,48,0,0], "'":[0,5,3,0,0], '-':[8,8,8,8,8],
+
+  '?':[2,1,81,9,6], '&':[54,73,85,34,80],
+
+  '0':[62,81,73,69,62], '1':[0,66,127,64,0], '2':[66,97,81,73,70], '3':[33,65,69,75,49], '4':[24,20,18,127,16],
+
+  '5':[39,69,69,69,57], '6':[60,74,73,73,48], '7':[1,113,9,5,3], '8':[54,73,73,73,54], '9':[6,73,73,41,30],
+
+  A:[124,18,17,18,124], B:[127,73,73,73,54], C:[62,65,65,65,34], D:[127,65,65,34,28], E:[127,73,73,73,65],
+
+  F:[127,9,9,9,1], G:[62,65,73,73,122], H:[127,8,8,8,127], I:[0,65,127,65,0], J:[32,64,65,63,1],
+
+  K:[127,8,20,34,65], L:[127,64,64,64,64], M:[127,2,12,2,127], N:[127,4,8,16,127], O:[62,65,65,65,62],
+
+  P:[127,9,9,9,6], Q:[62,65,81,33,94], R:[127,9,25,41,70], S:[38,73,73,73,50], T:[1,1,127,1,1],
+
+  U:[63,64,64,64,63], V:[31,32,64,32,31], W:[63,64,56,64,63], X:[99,20,8,20,99], Y:[3,4,120,4,3], Z:[97,81,73,69,67],
+
+  a:[32,84,84,84,120], b:[127,72,68,68,56], c:[56,68,68,68,32], d:[56,68,68,72,127], e:[56,84,84,84,24],
+
+  f:[8,126,9,1,2], g:[12,82,82,82,62], h:[127,8,4,4,120], i:[0,68,125,64,0], j:[32,64,68,61,0],
+
+  k:[127,16,40,68,0], l:[0,65,127,64,0], m:[124,4,24,4,120], n:[124,8,4,4,120], o:[56,68,68,68,56],
+
+  p:[124,20,20,20,8], q:[8,20,20,24,124], r:[124,8,4,4,8], s:[72,84,84,84,32], t:[4,63,68,64,32],
+
+  u:[60,64,64,32,124], v:[28,32,64,32,28], w:[60,64,48,64,60], x:[68,40,16,40,68], y:[12,80,80,80,60], z:[68,100,84,76,68],
+
+};
+
+
+/* ============================== renderer (WebGL) ==============================
+
+   Every point is drawn as a tiny glowing dot (added together, like light).
+
+   A low-res depth pass lets front petals hide most of what's behind them, so
+
+   the black lilies stay dark instead of turning into an x-ray.               */
+
+const canvas = document.getElementById('c'), tcan = document.getElementById('t'), tctx = tcan.getContext('2d');
+
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: true });
+
+let W = 0, H = 0, scale = 60, cx = 0, cy = 0, F = 0, textY = 0, DPR = 1, sparks = [];
+
+const D = 7;                                  // camera distance
+
+const DS = 3;                                 // depth pass is 1/3 resolution
+
+
+function compile(type, src) {
+
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+
+  return s;
+
+}
+
+function program(vs, fs, attribs) {
+
+  const p = gl.createProgram();
+
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+
+  attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+
+  gl.linkProgram(p);
+
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+
+  return { p, u };
+
+}
+
+const HP = 'precision highp float;\n';
+
+const FP = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+
+
+const POINT_VS = HP + `
+
+attribute vec3 aT; attribute vec3 aS; attribute vec3 aN; attribute vec3 aC; attribute vec4 aM; attribute vec4 aX;
+
+uniform float uT, uWall, uBob, uD, uF, uG, uPS, uGain, uPass;
+
+uniform vec2 uRot, uTilt, uC, uRes;
+
+uniform vec3 uGlowC, uRimC, uSpkC, uL1, uL2, uH1, uK1, uK2, uAmb, uSpc;
+
+varying vec3 vCol; varying float vDep; varying float vFly;
+
+void main() {
+
+  vCol = vec3(0.0); vDep = 0.0; vFly = 0.0;
+
+  float pr = (uT - aX.y) / aX.z, r = aX.w;
+
+  bool hide = uT < aX.y;
+
+  if (uPass < 0.5 && pr < 0.95) hide = true;                         // depth pass: landed points only
+
+  if (pr < 0.8 && aM.w > 0.5 && fract(r * 7.0) > 0.22) hide = true;   // a few sparkles show mid-flight
+
+  if (hide) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+
+  vec3 p = aT;
+
+  if (pr < 1.0) { float q = 1.0 - pr; p = mix(aS, aT, 1.0 - q * q * q * q); vFly = 1.0; }
+
+  p.y += uBob;
+
+  float x1 = p.x * uRot.x + p.z * uRot.y, z1 = -p.x * uRot.y + p.z * uRot.x;
+
+  float y2 = p.y * uTilt.x - z1 * uTilt.y, z2 = p.y * uTilt.y + z1 * uTilt.x;
+
+  float dep = uD - z2;
+
+  vec2 s = uC + vec2(x1, -y2) * uF / dep;
+
+  gl_Position = vec4(s.x / uRes.x * 2.0 - 1.0, 1.0 - s.y / uRes.y * 2.0, clamp((dep - uD + 3.0) / 6.0, 0.0, 1.0) * 2.0 - 1.0, 1.0);
+
+  vDep = dep;
+
+  float persp = clamp(uD / dep, 0.7, 1.5);
+
+  if (uPass < 0.5) { gl_PointSize = uPS * persp; return; }
+
+  float nx = aN.x * uRot.x + aN.z * uRot.y, nz = -aN.x * uRot.y + aN.z * uRot.x;
+
+  vec3 n = vec3(nx, aN.y * uTilt.x - nz * uTilt.y, aN.y * uTilt.y + nz * uTilt.x);
+
+  float shade = 1.0;
+
+  if (n.z < 0.0) { n = -n; shade = aM.w > 0.5 ? 1.0 : 0.3; }       // inside of the paper cone is shadowed
+
+  float d1 = max(0.0, dot(n, uL1)), d2 = max(0.0, dot(n, uL2));
+
+  float spv = aM.x * shade * shade * pow(max(1e-4, dot(n, uH1)), aM.y);
+
+  float rim = aM.z * pow(max(1e-4, 1.0 - n.z), 3.0);
+
+  vec3 col = aC * (uAmb + (uK1 * d1 + uK2 * d2) * shade) + spv * uSpc + rim * uRimC + aX.x * uG * uGlowC;
+
+  col *= 1.0 - clamp((dep - uD) * 0.2, 0.0, 0.45);
+
+  col *= 0.8 + 1.6 * pow(max(1e-4, sin(uWall * (0.8 + r * 2.2) + r * 71.0)), 18.0);   // twinkle
+
+  if (pr < 1.0) { float sk = aM.w > 0.5 ? 1.0 : 0.05; col = mix(uSpkC * sk, col, pow(max(1e-4, pr), 1.5)); }
+
+  vCol = col * uGain;
+
+  gl_PointSize = uPS * (0.7 + 0.7 * r) * persp;
+
+}`;
+
+const DEPTH_FS = FP + `
+
+varying vec3 vCol; varying float vDep; varying float vFly; uniform float uD;
+
+void main() { float z = clamp((vDep - uD + 3.0) / 6.0, 0.0, 1.0); gl_FragColor = vec4(floor(z * 255.0) / 255.0, fract(z * 255.0), 0.0, 1.0); }`;
+
+const DOT_FS = FP + `
+
+varying vec3 vCol; varying float vDep; varying float vFly;
+
+uniform sampler2D uDepth; uniform vec2 uRes; uniform float uD, uSee;
+
+void main() {
+
+  vec2 pc = gl_PointCoord - 0.5; float r2 = dot(pc, pc) * 4.0;
+
+  if (r2 > 1.0) discard;
+
+  vec4 e = texture2D(uDepth, gl_FragCoord.xy / uRes);
+
+  float front = (e.x + e.y / 255.0) * 6.0 + uD - 3.0;
+
+  float vis = (vDep > front + 0.07 && vFly < 0.5) ? uSee : 1.0;      // behind a petal: mostly hidden
+
+  gl_FragColor = vec4(vCol * (1.0 - 0.6 * r2) * vis, 1.0);
+
+}`;
+
+const QUAD_VS = HP + `attribute vec2 aP; varying vec2 vUv; void main() { vUv = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
+
+const BRIGHT_FS = FP + `varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uPx;
+
+void main() {
+
+  vec3 c = (texture2D(uTex, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(uTex, vUv + uPx * vec2(1.0, -1.0)).rgb +
+
+            texture2D(uTex, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(uTex, vUv + uPx * vec2(1.0, 1.0)).rgb) * 0.5;
+
+  float l = dot(c, vec3(0.3, 0.59, 0.11));
+
+  gl_FragColor = vec4(c * max(0.0, l - 0.12) / max(l, 1e-4) * 0.5, 1.0);
+
+}`;
+
+const BLUR_FS = FP + `varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uDir;
+
+void main() {
+
+  vec3 c = texture2D(uTex, vUv).rgb * 0.227;
+
+  c += (texture2D(uTex, vUv + uDir * 1.385).rgb + texture2D(uTex, vUv - uDir * 1.385).rgb) * 0.316;
+
+  c += (texture2D(uTex, vUv + uDir * 3.231).rgb + texture2D(uTex, vUv - uDir * 3.231).rgb) * 0.070;
+
+  gl_FragColor = vec4(c, 1.0);
+
+}`;
+
+const COMP_FS = FP + `varying vec2 vUv; uniform sampler2D uScene, uBloom;
+
+uniform vec3 uTop, uBot, uGlowC; uniform vec2 uAura; uniform float uAsp, uAuraR, uAuraL;
+
+void main() {
+
+  float yy = 1.0 - vUv.y;
+
+  vec3 bg = mix(uTop, uBot, yy);
+
+  bg *= clamp(1.0 - 0.9 * ((vUv.x - 0.5) * (vUv.x - 0.5) * 1.4 + (yy - 0.45) * (yy - 0.45) * 1.1), 0.3, 1.0);
+
+  float d = length((vUv - uAura) * vec2(uAsp, 1.0)) / uAuraR;
+
+  bg += uGlowC * exp(-d * d) * uAuraL;
+
+  vec3 c = bg + texture2D(uScene, vUv).rgb * 2.0 + texture2D(uBloom, vUv).rgb * 2.4;
+
+  c = mix(c, 0.8 + 0.2 * (1.0 - exp(-(c - 0.8) / 0.2)), step(0.8, c));
+
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+
+  gl_FragColor = vec4(c, 1.0);
+
+}`;
+
+
+const ATTRS = ['aT', 'aS', 'aN', 'aC', 'aM', 'aX'];
+
+let P_DEPTH, P_DOT, P_BRIGHT, P_BLUR, P_COMP, VBO, QUAD, T_DEPTH, T_SCENE, T_B1, T_B2;
+
+function initGL() {
+
+  P_DEPTH = program(POINT_VS, DEPTH_FS, ATTRS);
+
+  P_DOT = program(POINT_VS, DOT_FS, ATTRS);
+
+  P_BRIGHT = program(QUAD_VS, BRIGHT_FS, ['aP']);
+
+  P_BLUR = program(QUAD_VS, BLUR_FS, ['aP']);
+
+  P_COMP = program(QUAD_VS, COMP_FS, ['aP']);
+
+  QUAD = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, QUAD);
+
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+}
+
+function uploadPoints() {                     // interleave the point cloud into one GPU buffer
+
+  const S = 20, buf = new Float32Array(N * S);
+
+  for (let i = 0; i < N; i++) {
+
+    const o = i * S, m = MT[i];
+
+    buf[o] = PX[i]; buf[o + 1] = PY[i]; buf[o + 2] = PZ[i];
+
+    buf[o + 3] = SX[i]; buf[o + 4] = SY[i]; buf[o + 5] = SZ[i];
+
+    buf[o + 6] = NX[i]; buf[o + 7] = NY[i]; buf[o + 8] = NZ[i];
+
+    buf[o + 9] = CR[i]; buf[o + 10] = CG[i]; buf[o + 11] = CB[i];
+
+    buf[o + 12] = MK[m]; buf[o + 13] = MS[m]; buf[o + 14] = MR[m]; buf[o + 15] = m === MAT.paper ? 0 : 1;
+
+    buf[o + 16] = EM[i]; buf[o + 17] = DL[i]; buf[o + 18] = DU[i]; buf[o + 19] = RN[i];
+
+  }
+
+  if (!VBO) VBO = gl.createBuffer();
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, VBO); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.STATIC_DRAW);
+
+}
+
+function bindPoints() {
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, VBO);
+
+  const sizes = [3, 3, 3, 3, 4, 4]; let off = 0;
+
+  sizes.forEach((sz, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, sz, gl.FLOAT, false, 80, off); off += sz * 4; });
+
+}
+
+function bindQuad() {
+
+  for (let i = 1; i < 6; i++) gl.disableVertexAttribArray(i);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, QUAD); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+}
+
+function target(w, h, depth, filter) {
+
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+  let rb = null;
+
+  if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+
+  return { tex, fb, rb, w, h };
+
+}
+
+function freeTarget(t) { if (!t) return; gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); if (t.rb) gl.deleteRenderbuffer(t.rb); }
+
+
+function layout() {
+
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+
+  let w = Math.round(innerWidth * DPR), h = Math.round(innerHeight * DPR);
+
+  const cap = 2.3e6;
+
+  if (w * h > cap) { const k = Math.sqrt(cap / (w * h)); w = Math.round(w * k); h = Math.round(h * k); DPR *= k; }
+
+  W = w; H = h;
+
+  canvas.width = tcan.width = W; canvas.height = tcan.height = H;
+
+  canvas.style.width = tcan.style.width = innerWidth + 'px'; canvas.style.height = tcan.style.height = innerHeight + 'px';
+
+  const fit = (w, h) => Math.min((h * 0.82) / 2.75, w * 0.98 / 2.3);
+
+  const textH = Math.round(H * 0.15), top = H * 0.03, regionH = H - textH - top;
+
+  scale = fit(W, H);
+
+  cx = W / 2; cy = top + (regionH - 2.75 * scale) / 2 + 1.5 * scale;
+
+  textY = Math.min(H - 60 * DPR, Math.round(cy + 1.22 * scale));
+
+  F = scale * D;
+
+  [T_DEPTH, T_SCENE, T_B1, T_B2].forEach(freeTarget);
+
+  T_DEPTH = target(Math.ceil(W / DS), Math.ceil(H / DS), true, gl.NEAREST);
+
+  T_SCENE = target(W, H, false, gl.LINEAR);
+
+  T_B1 = target(Math.ceil(W / 4), Math.ceil(H / 4), false, gl.LINEAR);
+
+  T_B2 = target(Math.ceil(W / 4), Math.ceil(H / 4), false, gl.LINEAR);
+
+  sparks = [];
+
+  for (let i = 0; i < 90; i++) sparks.push(newSpark(true));
+
+}
+
+function newSpark(anywhere) {
+
+  return { x: Math.random() * W, y: anywhere ? Math.random() * H : H + 5, v: (4 + Math.random() * 10) * DPR,
+
+           s: (0.6 + Math.random() * 1.1) * DPR, ph: Math.random() * 6.28, f: 0.6 + Math.random() * 2.2,
+
+           warm: Math.random() < 0.3 };
+
+}
+
+
+/* ---- the name, written in glowing dots ---- */
+
+const HEART_BITS = [0, 1, 2, 3, 4, 5, 6].map(cx => HEART.reduce((m, row, r) => m | (row[cx] === 'X' ? 1 << r : 0), 0));
+
+const glyph = ch => FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'];
+
+const hsh = n => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+
+const css = (c, a) => `rgba({Math.round(Math.min(1, c[1]) * 255)},{a})`;
+
+function dotGlyph(bits, x0, y0, cell, rgb, seed, wall, alpha) {
+
+  const nd = Math.max(3, Math.min(22, Math.round(cell * cell / 6))), ds = Math.max(1.4, cell * 0.15);
+
+  for (let c = 0; c < bits.length; c++) for (let r = 0; r < 7; r++) {
+
+    if (!(bits[c] >> r & 1)) continue;
+
+    for (let k = 0; k < nd; k++) {
+
+      const h = seed * 131 + c * 17 + r * 7 + k * 0.37;
+
+      const tw = 0.75 + 0.25 * Math.sin(wall * (1 + hsh(h + 3) * 2) + hsh(h + 4) * 40);
+
+      tctx.fillStyle = css(rgb, alpha * tw);
+
+      tctx.fillRect(x0 + (c + hsh(h)) * cell - ds / 2, y0 + (r + hsh(h + 1)) * cell - ds / 2, ds, ds);
+
+    }
+
+  }
+
+}
+
+function drawOverlay(tt, wall, dt, sl) {
+
+  tctx.clearRect(0, 0, W, H);
+
+  for (const s of sparks) {                      // floating dust, like the reference
+
+    s.y -= s.v * dt; if (s.y < -5) Object.assign(s, newSpark(false));
+
+    const a = (0.18 + 0.5 * sl) * (0.4 + 0.6 * Math.max(0, Math.sin(wall * s.f + s.ph)));
+
+    tctx.fillStyle = s.warm ? css(PAL.text, a) : css(PAL.glow, a);
+
+    tctx.fillRect(s.x, s.y, s.s, s.s);
+
+  }
+
+  if (tt < textT0) return;
+
+  const name = (CONFIG.name || 'you').trim() || 'you', chars = [...name];
+
+  const cellN = Math.max(3, Math.floor(Math.min(W * 0.8 / (chars.length * 6 + 9), H * 0.0085)));
+
+  const cellF = Math.max(2, Math.round(cellN * 0.55));
+
+  const a1 = smooth(textT0, textT0 + 0.3, tt);
+
+  const forW = 17 * cellF;
+
+  [...'for'].forEach((ch, i) => dotGlyph(glyph(ch), cx - forW / 2 + i * 6 * cellF, textY, cellF, PAL.text, 900 + i, wall, 0.8 * a1));
+
+  const totalW = (chars.length * 6 + 9) * cellN, x0 = cx - totalW / 2, y0 = textY + 9 * cellF + cellN;
+
+  const shown = clamp(Math.floor((tt - textT0 - 0.35) / 0.09) + 1, 0, chars.length);
+
+  for (let i = 0; i < shown; i++) dotGlyph(glyph(chars[i]), x0 + i * 6 * cellN, y0, cellN, PAL.text, i + 1, wall, 1);
+
+  const tDone = textT0 + 0.35 + chars.length * 0.09;
+
+  if (tt > tDone + 0.1) {
+
+    const pop = smooth(tDone + 0.1, tDone + 0.4, tt);
+
+    dotGlyph(HEART_BITS, x0 + (chars.length * 6 + 2) * cellN, y0, cellN, PAL.glow, 77, wall, pop);
+
+  } else if (Math.floor(tt * 4) % 2 === 0) {
+
+    dotGlyph([127, 127, 127, 127, 127], x0 + shown * 6 * cellN, y0, cellN, PAL.glow, 55, wall, 0.8);
+
+  }
+
+}
+
+
+/* ============================== main loop ============================== */
+
+let t0 = performance.now(), last = 0, textT0 = TL.text;
+
+const textEnd = () => textT0 + 0.35 + [...(CONFIG.name || 'you')].length * 0.09 + 0.5;
+
+const L1 = norm([-0.45, 0.58, 0.70]), L2 = norm([0.8, 0.05, 0.35]), H1 = norm([L1[0], L1[1], L1[2] + 1]);
+
+
+function frame(now) {
+
+  requestAnimationFrame(frame);
+
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now;
+
+  let tt = FREEZE_T !== null ? FREEZE_T : (now - t0) / 1000 * CONFIG.speed;
+
+  if (CONFIG.loop && FREEZE_T === null) {                 // rewind, then rebuild
+
+    const tr = textEnd() + 3.5;
+
+    if (tt > tr) { tt = tr - (tt - tr) * 3; if (tt < -0.4) { restart(); tt = 0; } }
+
+  }
+
+  const wall = now / 1000;
+
+  const ang = FREEZE_A !== null ? FREEZE_A : wall * CONFIG.spin;
+
+  const tilt = 0.30 + 0.025 * Math.sin(wall * 0.6), bob = 0.035 * Math.sin(wall * 0.9);
+
+  const gl0 = smooth(TL.glow, TL.glow + 0.9, tt);
+
+  const flash = tt > TL.glow ? Math.exp(-(((tt - TL.glow - 0.4) / 0.28) ** 2)) : 0;
+
+  const G = gl0 * (0.9 + 0.1 * Math.sin(wall * 2.3)) + 0.8 * flash;
+
+
+  const setPointUniforms = (pr, res, c, f, ps) => {
+
+    const u = pr.u;
+
+    gl.uniform1f(u.uT, tt); gl.uniform1f(u.uWall, wall); gl.uniform1f(u.uBob, bob); gl.uniform1f(u.uD, D);
+
+    gl.uniform1f(u.uF, f); gl.uniform1f(u.uPS, ps);
+
+    gl.uniform2f(u.uRot, Math.cos(ang), Math.sin(ang)); gl.uniform2f(u.uTilt, Math.cos(tilt), Math.sin(tilt));
+
+    gl.uniform2f(u.uC, c[0], c[1]); gl.uniform2f(u.uRes, res[0], res[1]);
+
+  };
+
+
+  // 1) depth pass (low-res): which surface is in front at each spot
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T_DEPTH.fb); gl.viewport(0, 0, T_DEPTH.w, T_DEPTH.h);
+
+  gl.clearColor(1, 1, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
+
+  gl.useProgram(P_DEPTH.p); bindPoints();
+
+  setPointUniforms(P_DEPTH, [T_DEPTH.w, T_DEPTH.h], [cx / DS, cy / DS], F / DS, SP * scale / DS * 1.6 + 1.0);
+
+  gl.uniform1f(P_DEPTH.u.uPass, 0);
+
+  gl.drawArrays(gl.POINTS, 0, N);
+
+
+  // 2) glowing dots, added together
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T_SCENE.fb); gl.viewport(0, 0, W, H);
+
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+
+  gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+
+  gl.useProgram(P_DOT.p);
+
+  const u = P_DOT.u;
+
+  setPointUniforms(P_DOT, [W, H], [cx, cy], F, Math.max(1.3, 1.15 * DPR) * CONFIG.dots);
+
+  gl.uniform1f(u.uPass, 1); gl.uniform1f(u.uG, G); gl.uniform1f(u.uGain, 0.5 * CONFIG.brightness); gl.uniform1f(u.uSee, 0.1);
+
+  gl.uniform3fv(u.uGlowC, PAL.glow); gl.uniform3fv(u.uRimC, PAL.rim); gl.uniform3fv(u.uSpkC, mulc(PAL.glow, 0.8));
+
+  gl.uniform3fv(u.uL1, L1); gl.uniform3fv(u.uL2, L2); gl.uniform3fv(u.uH1, H1);
+
+  gl.uniform3fv(u.uK1, [0.80, 0.86, 0.98]); gl.uniform3fv(u.uK2, [0.20, 0.24, 0.38]);
+
+  gl.uniform3fv(u.uAmb, [0.10, 0.11, 0.15]); gl.uniform3fv(u.uSpc, [0.50, 0.58, 0.72]);
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T_DEPTH.tex); gl.uniform1i(u.uDepth, 0);
+
+  gl.drawArrays(gl.POINTS, 0, N);
+
+
+  // 3) bloom
+
+  gl.disable(gl.BLEND); bindQuad();
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T_B1.fb); gl.viewport(0, 0, T_B1.w, T_B1.h);
+
+  gl.useProgram(P_BRIGHT.p); gl.bindTexture(gl.TEXTURE_2D, T_SCENE.tex);
+
+  gl.uniform1i(P_BRIGHT.u.uTex, 0); gl.uniform2f(P_BRIGHT.u.uPx, 1 / W, 1 / H);
+
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.useProgram(P_BLUR.p); gl.uniform1i(P_BLUR.u.uTex, 0);
+
+  for (let k = 0; k < 2; k++) {
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T_B2.fb); gl.bindTexture(gl.TEXTURE_2D, T_B1.tex);
+
+    gl.uniform2f(P_BLUR.u.uDir, (1 + k) / T_B1.w, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T_B1.fb); gl.bindTexture(gl.TEXTURE_2D, T_B2.tex);
+
+    gl.uniform2f(P_BLUR.u.uDir, 0, (1 + k) / T_B1.h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  }
+
+
+  // 4) background + dots + bloom to the screen
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+
+  gl.useProgram(P_COMP.p); const c = P_COMP.u;
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T_SCENE.tex); gl.uniform1i(c.uScene, 0);
+
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T_B1.tex); gl.uniform1i(c.uBloom, 1);
+
+  gl.activeTexture(gl.TEXTURE0);
+
+  gl.uniform3fv(c.uTop, PAL.bgTop); gl.uniform3fv(c.uBot, PAL.bgBot); gl.uniform3fv(c.uGlowC, PAL.glow);
+
+  gl.uniform2f(c.uAura, cx / W, 1 - (cy - 0.8 * scale) / H); gl.uniform1f(c.uAsp, W / H);
+
+  gl.uniform1f(c.uAuraR, 1.15 * scale / H); gl.uniform1f(c.uAuraL, 0.02 + 0.08 * gl0 + 0.1 * flash);
+
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+
+  // 5) name + floating dust (2D overlay)
+
+  drawOverlay(tt, wall, dt, smooth(TL.glow, TL.glow + 1.5, tt));
+
+}
+
+
+window.__stats = () => ({ N, W, H, SP, scale, DPR });
+
+function restart() { t0 = performance.now(); textT0 = TL.text; }
+
+
+/* ================================ UI ================================ */
+
+const ui = document.getElementById('ui'), box = document.getElementById('namebox'), inp = document.getElementById('nameIn');
+
+let idleTimer;
+
+const wake = () => { ui.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (box.hidden) ui.classList.add('idle'); }, 3000); };
+
+['pointermove', 'pointerdown', 'keydown'].forEach(ev => addEventListener(ev, wake, { passive: true }));
+
+document.getElementById('bReplay').onclick = () => { restart(); box.hidden = true; };
+
+document.getElementById('bName').onclick = () => { box.hidden = !box.hidden; if (!box.hidden) { inp.value = CONFIG.name === 'you' ? '' : CONFIG.name; inp.focus(); } };
+
+box.onsubmit = e => {
+
+  e.preventDefault();
+
+  CONFIG.name = inp.value.trim().slice(0, 16) || 'you';
+
+  box.hidden = true;
+
+  document.title = `for ${CONFIG.name} 🖤`;
+
+  const nowT = (performance.now() - t0) / 1000 * CONFIG.speed;
+
+  textT0 = Math.max(TL.text, nowT + 0.2);                 // re-type the new name
+
+  try { const u = new URL(location.href); u.searchParams.set('to', CONFIG.name); history.replaceState(null, '', u); } catch (_) {}
+
+  wake();
+
+};
+
+addEventListener('keydown', e => {
+
+  if (e.target === inp) return;
+
+  if (e.key === 'r' || e.key === 'R') restart();
+
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('clean');
+
+});
+
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 150); });
+
+
+document.title = `for ${CONFIG.name} 🖤`;
+
+tcan.style.filter = `drop-shadow(0 0 3px ${css(PAL.glow, 0.9)}) drop-shadow(0 0 10px ${css(PAL.glow, 0.45)})`;
+
+if (!gl) {
+
+  document.body.insertAdjacentHTML('beforeend', '<div id="nogl">this bouquet needs WebGL —<br>try opening it in Chrome or Safari 🖤</div>');
+
+} else {
+
+  SP = 0.0115; buildScene(); initGL(); uploadPoints();
+
+  layout(); wake(); restart();
+
+  requestAnimationFrame(frame);
+
+}
+
+})();
+
+</script>
+
+</body>
+
+</html>
